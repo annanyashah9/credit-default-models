@@ -1,0 +1,94 @@
+# Credit Default Prediction — central configuration.
+# Nothing here should ever be hardcoded in the modules.
+
+edgar:
+  # SEC requires a descriptive User-Agent with a real contact email.
+  user_agent: "credit-default-models/0.1 (Annanya Shah; annanyashah9@gmail.com)"
+  contact_email: "annanyashah9@gmail.com"
+  base_url: "https://data.sec.gov"
+  company_tickers_url: "https://www.sec.gov/files/company_tickers.json"
+  rate_limit_per_sec: 10          # SEC hard limit; throttle below this
+  companyfacts_path: "/api/xbrl/companyfacts/CIK{cik}.json"  # appended to base_url
+  bulk_companyfacts_url: "https://www.sec.gov/Archives/edgar/daily-index/bulkdata/companyfacts.zip"
+  use_bulk: true                  # full universe: prefer the one-shot bulk zip
+  timeout_seconds: 30
+  max_retries: 5
+  concepts:                       # XBRL us-gaap tags to extract (raw line items; ratios live in features)
+    - Assets
+    - Liabilities
+    - LiabilitiesCurrent
+    - NetIncomeLoss
+    - Revenues
+    - RevenueFromContractWithCustomerExcludingAssessedTax   # ASC 606 revenue (post-2018)
+    - RevenueFromContractWithCustomerIncludingAssessedTax
+    - SalesRevenueNet                                        # legacy revenue tag
+    - RetainedEarningsAccumulatedDeficit
+    - OperatingIncomeLoss
+    - CommonStockSharesOutstanding
+
+paths:
+  data_raw: "data/raw"            # gitignored — never committed
+  data_interim: "data/interim"    # gitignored
+  data_processed: "data/processed"
+  cache: "data/cache"             # cached API responses
+  models: "artifacts/models"
+  reports: "artifacts/reports"
+
+universe:
+  tickers: []                     # empty = full EDGAR universe; populate to subset
+
+run:
+  # Bounded universe for a tractable free-data run: all XBRL-era defaulters (by CIK, so
+  # delisted firms are included) + a control sample of survivors.
+  defaulter_min_year: 2011        # XBRL-era defaults (earlier firms have no companyfacts)
+  n_survivors: 400                # random control firms drawn from current EDGAR filers
+
+prices:
+  provider: "yfinance"            # primary source; Stooq used as automatic fallback
+  start_date: "2000-01-01"
+  end_date: "today"               # sentinel resolved to today's date at runtime
+  batch_size: 50
+
+lopucki:
+  cases_path: "data/raw/lopucki/cases.csv"   # LoPucki BRD Cases table — to be provided
+  min_chapter: [7, 11]            # bankruptcy chapters that count as default
+  link_on: "cik_before"          # link LoPucki cases to EDGAR by pre-bankruptcy CIK
+
+features:
+  obs_month_day: "06-30"          # annual point-in-time observation date within each year
+  start_year: 2001
+  vol_window_days: 252            # trailing window for equity volatility
+  return_window_days: 252         # trailing window for trailing return
+  min_annual_period_days: 300     # income flows count as "annual" at/above this period length
+  winsorize_quantiles: [0.01, 0.99]
+
+split:
+  # Out-of-time validation only — train strictly before, test strictly after.
+  train_test_cutoff: "2018-12-31"
+  label_coverage_end: "2022-12-31"  # LoPucki BRD coverage limit
+
+horizon:
+  default_months: 12              # 12-month PD horizon
+
+models:
+  merton:
+    risk_free_rate: 0.03          # fallback; prefer T-bill series when available
+    solver_tol: 1.0e-8
+    max_iter: 200
+  hazard:
+    regularization: "l2"
+    max_iter: 1000
+  ml:
+    objective: "binary"
+    learning_rate: 0.05
+    num_leaves: 31
+    max_depth: -1
+    n_estimators: 500
+    min_child_samples: 50
+    subsample: 0.8
+    colsample_bytree: 0.8
+    scale_pos_weight: null        # set from class imbalance at train time
+    early_stopping_rounds: 50     # on a temporal validation slice carved from train
+    random_state: 42
+
+seed: 42

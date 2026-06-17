@@ -1,0 +1,31 @@
+# HTTP / EDGAR ingestion
+requests>=2.31
+pandas-datareader>=0.10      # Stooq price fallback
+
+# Data handling
+pandas>=2.2,<3.0           # pandas-datareader (Stooq fallback) not yet pandas-3 compatible
+numpy>=1.26
+pyarrow>=16.0               # parquet engine for the interim data contract
+pyyaml>=6.0                  # config.yaml
+
+# Prices
+yfinance>=0.2.40
+
+# Structural model (Merton solver)
+scipy>=1.13                  # fsolve / optimize for the DtD system
+
+# Reduced-form hazard model
+statsmodels>=0.14            # discrete-time logit/hazard
+
+# Machine learning
+lightgbm>=4.3
+scikit-learn>=1.5            # metrics helpers, splitting utilities
+
+# Plotting / evaluation
+matplotlib>=3.8
+
+# Notebooks
+jupyter>=1.0
+
+# Testing
+pytest>=8.0
